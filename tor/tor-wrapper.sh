@@ -77,13 +77,31 @@ if [ "${DEBUG}" = true ]; then
 	echo 'DEBUG: =========================='
 fi
 
-if [ "${SET_PERMISSIONS}" = true ]; then
+data_directory="${DATA_DIRECTORY:-/var/lib/tor}"
+
+# If the data directory doesn't exist yet, tor creates it with the right
+# owner and permissions.
+if [ "${SET_PERMISSIONS}" = true ] && [ -d "${data_directory}" ]; then
 	if [ "${DEBUG}" = true ]; then
-		echo "DEBUG: Adjusting permissions on ${DATA_DIRECTORY:-/var/lib/tor}."
+		echo "DEBUG: Adjusting permissions on ${data_directory}."
 	fi
+	uid="$(id -u)"
+	gid="$(id -g)"
 	# As per https://gitlab.torproject.org/tpo/core/tor/-/blob/main/src/lib/fs/dir.c
-	chown "$(id -u):$(id -g)" "${DATA_DIRECTORY:-/var/lib/tor}"
-	chmod g-rwx,o-rwx "${DATA_DIRECTORY:-/var/lib/tor}"
+	# tor requires the data directory to be owned by the user running it.
+	if ! chown "${uid}:${gid}" "${data_directory}"; then
+		owner="$(stat -c '%u:%g' "${data_directory}")"
+		echo "ERROR: ${data_directory} is owned by ${owner} but tor runs as ${uid}:${gid} and cannot take ownership of it." >&2
+		echo "ERROR: This usually happens when ${data_directory} is a bind mount of a host directory. Either:" >&2
+		echo "ERROR:   - change the owner of the host directory (e.g. 'chown ${uid}:${gid} /path/on/host'), or" >&2
+		# Don't suggest running tor as root
+		if [ "${owner%%:*}" != 0 ]; then
+			echo "ERROR:   - run the container as the owner of the host directory (e.g. 'docker run --user ${owner} ...'), or" >&2
+		fi
+		echo "ERROR:   - use a named volume instead of a bind mount." >&2
+		exit 1
+	fi
+	chmod g-rwx,o-rwx "${data_directory}"
 fi
 
 cmd=$(which tor)

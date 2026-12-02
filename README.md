@@ -127,6 +127,38 @@ directory to avoid a warning on start up that says `Fixing permissions
 on directory ...`. This can be disabled by setting the value of
 environment variable `SET_PERMISSIONS` to `false`.
 
+### Persisting the data directory
+
+TOR runs as the unprivileged `tor` user (uid `100`, gid `101`) and
+requires its data directory (`/var/lib/tor` by default) to be owned by the user
+running it. Making the directory world-writable is not enough.
+
+The simplest way to persist the data directory is to use a named
+volume. Docker initializes a new named volume with the ownership of
+the directory in the image so it works out of the box:
+
+```bash
+docker run --rm -p 127.0.0.1:9050:9050 -e SOCKS_HOSTNAME=0.0.0.0 -v tor-data:/var/lib/tor leplusorg/tor
+```
+
+If you use a bind mount instead (as most NAS templates do), the host
+directory is typically owned by `root` and the container cannot take
+ownership of it. TOR will then refuse to start with an error like
+`/var/lib/tor is not owned by this user`. In that case, either change
+the owner of the host directory to the uid and gid of the `tor` user
+of the image:
+
+```bash
+sudo chown 100:101 /path/on/host
+```
+
+or run the container as the owner of the host directory using the
+`--user` option of Docker:
+
+```bash
+docker run --rm -p 127.0.0.1:9050:9050 -e SOCKS_HOSTNAME=0.0.0.0 -v /path/on/host:/var/lib/tor --user "$(stat -c '%u:%g' /path/on/host)" leplusorg/tor
+```
+
 ### Debugging
 
 For troubleshooting, you can enable verbose logging by setting the
