@@ -22,3 +22,9 @@ rules:
         - DOCKERHUB_TOKEN
         - DOCKERHUB_USERNAME
         - RELEASE_TOKEN
+  # Workflows are pinned by .github/workflows/actions.lock. Remove once
+  # super-linter bundles zizmor >= 1.32, which reads the lockfile.
+  unpinned-uses:
+    config:
+      policies:
+        "*": ref-pin
