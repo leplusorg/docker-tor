@@ -6,7 +6,7 @@ Run TOR conveniently from a multi-platform Docker container.
 [![Docker Build](https://github.com/leplusorg/docker-tor/workflows/Docker/badge.svg)](https://github.com/leplusorg/docker-tor/actions?query=workflow:"Docker")
 [![Docker Stars](https://img.shields.io/docker/stars/leplusorg/tor)](https://hub.docker.com/r/leplusorg/tor)
 [![Docker Pulls](https://img.shields.io/docker/pulls/leplusorg/tor)](https://hub.docker.com/r/leplusorg/tor)
-[![Docker Version](https://img.shields.io/docker/v/leplusorg/tor?sort=semver)](https://hub.docker.com/r/leplusorg/tor)
+[![Docker Version](https://img.shields.io/github/v/release/leplusorg/docker-tor?sort=semver)](https://hub.docker.com/r/leplusorg/tor)
 [![OpenSSF Best Practices](https://bestpractices.coreinfrastructure.org/projects/8752/badge)](https://bestpractices.coreinfrastructure.org/projects/8752)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/leplusorg/docker-tor/badge)](https://securityscorecards.dev/viewer/?uri=github.com/leplusorg/docker-tor)
 
