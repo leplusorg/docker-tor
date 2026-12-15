@@ -12,7 +12,7 @@ RUN addgroup -S -g 101 tor \
 
 RUN apk upgrade --no-cache \
     && apk add --no-cache \
-    bash=5.3.9-r1 \
+    bash=5.3.9-r2 \
     curl=8.23.0-r0 \
     gettext=1.0-r0 \
     git=2.56.1-r0 \
