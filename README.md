@@ -241,7 +241,7 @@ cosign verify leplusorg/tor --certificate-identity-regexp 'https://github\.com/l
 The output should look something like this:
 
 ```text
-Verification for index.docker.io/leplusorg/xml:main --
+Verification for index.docker.io/leplusorg/tor:latest --
 The following checks were performed on each of these signatures:
   - The cosign claims were validated
   - Existence of the claims in the transparency log was verified offline
