@@ -66,6 +66,43 @@ documentation to figure out the proper way to tell it to use
 `tor:9050` as a proxy. If this is misconfigured, everything might look
 like it's working but the TOR proxy is not actually being used!
 
+### To use the containerized TOR proxy in a GitHub Actions workflow
+
+You can run the proxy as a
+[service container](https://docs.github.com/en/actions/use-cases-and-examples/using-containerized-services/about-service-containers)
+of a job, and then point the job's steps at it:
+
+```yaml
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    permissions: {}
+    services:
+      tor:
+        image: leplusorg/tor:4.9.18-0@sha256:7641418e5a7cae5e508e9fa510052f850e3e341f49486d3c26da256d28d48875
+        env:
+          SOCKS_HOSTNAME: 0.0.0.0
+        ports:
+          - 9050:9050
+        # The runner waits for the image's health check (a request through
+        # TOR) to pass before running the steps. Check more often than the
+        # default so the job starts as soon as TOR has bootstrapped.
+        options: >-
+          --health-interval 10s
+          --health-timeout 10s
+          --health-retries 12
+    steps:
+      - name: Check that the traffic goes through TOR
+        run: curl -fsSL --socks5-hostname localhost:9050 https://check.torproject.org/api/ip
+```
+
+If the job itself runs in a container (with `container:`), the proxy is
+reachable at `tor:9050` instead and the `ports` mapping is not needed.
+
+Pin the image by digest as above, so that the service always runs the image
+you reviewed, and update the pin when a new release is published (Renovate
+can do this automatically).
+
 ## Configuration
 
 ### Torrc
