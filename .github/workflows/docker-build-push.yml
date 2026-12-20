@@ -180,4 +180,6 @@ jobs:
         run: |
           set -euo pipefail
           IFS=$'\n\t'
-          gh release create --generate-notes "v${VERSION}" --title "${VERSION}"
+          # Tag the commit that was just built and published, not whatever the
+          # default branch points at by the time this step runs.
+          gh release create --generate-notes --target "${GITHUB_SHA}" "v${VERSION}" --title "${VERSION}"
