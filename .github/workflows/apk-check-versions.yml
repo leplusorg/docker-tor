@@ -3,7 +3,7 @@ name: APK Check Versions
 
 on:
   schedule:
-    - cron: "0 0 * * 0"
+    - cron: "21 0 * * 0"
   workflow_dispatch:
 
 permissions: {}
