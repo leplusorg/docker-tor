@@ -25,6 +25,7 @@ workflows:
         - 'docker/metadata-action@v6.2.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'docker/setup-qemu-action@v4.4.0'
+        - 'google/osv-scanner-action@v2.8.1'
         - 'sigstore/cosign-installer@v4.1.4'
     '.github/workflows/docker-release.yml':
         - 'actions/checkout@v7.0.1'
@@ -103,6 +104,11 @@ dependencies:
         commit: 'sha1-536ab0cf61cdc964bbc218ac93b5274e7c297b2c'
         owner_id: 9919
         repo_id: 259445878
+    'google/osv-scanner-action@v2.8.1':
+        ref: 'v2.8.1'
+        commit: 'sha1-b063649de1d90608953d3544d68935524358a428'
+        owner_id: 1342004
+        repo_id: 736073144
     'microsoft/devskim-action@v1.0.16':
         ref: 'v1.0.16'
         commit: 'sha1-4b5047945a44163b94642a1cecc0d93a3f428cc6'

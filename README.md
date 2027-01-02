@@ -212,6 +212,13 @@ docker buildx imagetools inspect leplusorg/tor --format '{{ json (index .SBOM "l
 
 Replace `linux/amd64` by the desired platform (`linux/amd64`, `linux/arm64` etc.).
 
+The release notes include a "Security Fixes" section listing the
+vulnerabilities the release fixes: the ones that
+[OSV-Scanner](https://google.github.io/osv-scanner/) reports in the image of
+the previous release but no longer in the new one. Both images are compared
+through these SBOMs, scanned together against the same vulnerability
+database.
+
 ## Provenance
 
 To get the provenance for the latest image (in JSON format), use the

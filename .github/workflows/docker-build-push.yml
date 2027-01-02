@@ -172,6 +172,130 @@ jobs:
               }
             })
           result-encoding: string
+      # The release notes list the vulnerabilities fixed by the release: the
+      # ones OSV-Scanner finds in the image of the previous release but no
+      # longer in this one. The two images are compared through the SBOMs that
+      # BuildKit attached to them (sbom: true), scanned in the same run so both
+      # are checked against the same database: a vulnerability published since
+      # the previous release cannot look fixed. No ignore file applies, so an
+      # accepted vulnerability is listed once it is really fixed. These steps
+      # never block the release: if one fails, the notes lack the section.
+      # docker-release.yml publishes the release by rebuilding the same commit
+      # minutes later, so the image built above stands for it.
+      - name: Get the SBOMs of the previous and new releases
+        id: sboms
+        if: env.VERSION != '' && steps.check-release.outputs.result == 'undefined'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          # The latest release, as this one is only created below.
+          previous="$(gh release view --repo "${GITHUB_REPOSITORY}" --json tagName --jq .tagName)"
+          echo "PREVIOUS=${previous}" >> "${GITHUB_ENV}"
+          old="${GITHUB_REPOSITORY_OWNER}/${IMAGE}:${previous#v}"
+          new="${GITHUB_REPOSITORY_OWNER}/${IMAGE}@${DIGEST}"
+          # In the workspace, which the OSV-Scanner container action can read.
+          mkdir release-sbom
+          for platform in linux/amd64 linux/arm64; do
+            format="{{ json (index .SBOM \"${platform}\").SPDX }}"
+            docker buildx imagetools inspect "${old}" --format "${format}" > "release-sbom/previous-${platform#*/}.spdx.json"
+            docker buildx imagetools inspect "${new}" --format "${format}" > "release-sbom/new-${platform#*/}.spdx.json"
+          done
+          for sbom in release-sbom/*.spdx.json; do
+            jq -e .spdxVersion "${sbom}" > /dev/null
+          done
+      - name: Scan the SBOMs
+        if: steps.sboms.outcome == 'success'
+        # osv-scanner fails when it finds vulnerabilities, so whether the scan
+        # worked is checked below, from its report.
+        continue-on-error: true
+        uses: google/osv-scanner-action/osv-scanner-action@v2.8.1
+        with:
+          scan-args: |-
+            --format=json
+            --output=release-sbom/osv.json
+            --all-packages
+            --lockfile=release-sbom/previous-amd64.spdx.json
+            --lockfile=release-sbom/previous-arm64.spdx.json
+            --lockfile=release-sbom/new-amd64.spdx.json
+            --lockfile=release-sbom/new-arm64.spdx.json
+      - name: List the fixed vulnerabilities
+        if: steps.sboms.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          IFS=$'\n\t'
+          # A vulnerability is fixed if it is reported for a package of the
+          # previous release (on either platform) and no longer reported for
+          # that package in this release. The section has one row per package,
+          # with its versions before and after, and its fixed vulnerabilities
+          # by decreasing CVSS score. A missing or malformed report makes jq
+          # fail, so the notes get no section rather than a wrong one.
+          jq -r --arg previous "${PREVIOUS}" '
+            def rating:
+              if . == "" then ""
+              else tonumber
+                | if . >= 9 then " (Critical)" elif . >= 7 then " (High)" elif . >= 4 then " (Medium)" else " (Low)" end
+              end;
+            def score: if . == "" then -1 else tonumber end;
+            # The best-known name of a vulnerability: its CVE (OSV ids of Linux
+            # distribution vulnerabilities are the CVE prefixed with the
+            # distribution, like ALPINE-, DEBIAN- or UBUNTU-), else its GitHub
+            # advisory, else its OSV id.
+            def best_id:
+              ((.aliases // []) + .ids) as $ids
+              | [$ids[] | sub("^[A-Z]+-(?=CVE-)"; "") | select(test("^CVE-"))][0]
+                // [$ids[] | select(test("^GHSA-"))][0]
+                // .ids[0];
+            [ .results[]
+              | (.source.path | capture("(?<release>previous|new)-[^/]*$").release) as $release
+              | .packages[]
+              | { release: $release,
+                  # Alpine:v3.23 -> Alpine, so that the packages stay the same
+                  # across a base image upgrade.
+                  ecosystem: (.package.ecosystem | sub(":.*$"; "")),
+                  name: .package.name,
+                  version: .package.version,
+                  vulns: [ .groups[]? | { id: .ids[0], title: best_id, score: (.max_severity // "") } ] } ]
+            | . as $packages
+            | ([ $packages[] | select(.release == "new") | "\(.ecosystem) \(.name) \(.vulns[].title)" ]
+               | map({key: ., value: true}) | from_entries) as $remaining
+            | [ $packages[]
+                | select(.release == "previous")
+                | . as $p
+                | .vulns[]
+                | select($remaining["\($p.ecosystem) \($p.name) \(.title)"] | not)
+                | {ecosystem: $p.ecosystem, package: $p.name, vuln: .} ]
+            | group_by([.ecosystem, .package])
+            | map(
+                .[0] as $first
+                | ([ $packages[] | select(.ecosystem == $first.ecosystem and .name == $first.package) ]) as $versions
+                | { ecosystem: $first.ecosystem,
+                    name: $first.package,
+                    before: ([ $versions[] | select(.release == "previous") | .version ] | unique),
+                    after: ([ $versions[] | select(.release == "new") | .version ] | unique),
+                    vulns: (map(.vuln) | unique_by(.title) | sort_by(-(.score | score), .title)) }
+                | .top = (.vulns[0].score | score))
+            | sort_by(-.top, .ecosystem, .name)
+            | ([.[].vulns[]] | length) as $count
+            | "## Security Fixes :lock:",
+              "",
+              if length == 0 then
+                "No vulnerability reported by [OSV-Scanner](https://google.github.io/osv-scanner/) in the image of \($previous) is fixed in this release."
+              else
+                "These vulnerabilities, reported by [OSV-Scanner](https://google.github.io/osv-scanner/) in the image of \($previous), are no longer in this release (\($count) \(if $count == 1 then "vulnerability" else "vulnerabilities" end) in \(length) \(if length == 1 then "package" else "packages" end)):",
+                "",
+                "| Package | Version | Vulnerabilities |",
+                "| --- | --- | --- |",
+                (.[] | "| \(.name) (\(.ecosystem)) | \(.before | join(", ")) → \(if .after == [] then "removed" else .after | join(", ") end) | \([.vulns[] | "[\(.title)](https://osv.dev/vulnerability/\(.id))\(.score | rating)"] | join(", ")) |")
+              end
+            ' release-sbom/osv.json > release-sbom/security-fixes.tmp
+          mv release-sbom/security-fixes.tmp release-sbom/security-fixes.md
       - name: Trigger Release
         if: env.VERSION != '' && steps.check-release.outputs.result == 'undefined'
         env:
@@ -182,4 +306,21 @@ jobs:
           IFS=$'\n\t'
           # Tag the commit that was just built and published, not whatever the
           # default branch points at by the time this step runs.
-          gh release create --generate-notes --target "${GITHUB_SHA}" "v${VERSION}" --title "${VERSION}"
+          fixes=release-sbom/security-fixes.md
+          if [ ! -s "${fixes}" ]; then
+            echo "::warning::No list of the vulnerabilities fixed by this release, see the steps above."
+            gh release create --generate-notes --target "${GITHUB_SHA}" "v${VERSION}" --title "${VERSION}"
+            exit 0
+          fi
+          # The notes --generate-notes would give, from the release the SBOMs
+          # were compared with, followed by the security fixes.
+          {
+            gh api "repos/${GITHUB_REPOSITORY}/releases/generate-notes" \
+              -f tag_name="v${VERSION}" \
+              -f target_commitish="${GITHUB_SHA}" \
+              -f previous_tag_name="${PREVIOUS}" \
+              --jq .body
+            echo
+            cat "${fixes}"
+          } > release-sbom/notes.md
+          gh release create --notes-file release-sbom/notes.md --target "${GITHUB_SHA}" "v${VERSION}" --title "${VERSION}"
