@@ -243,12 +243,13 @@ jobs:
                 | if . >= 9 then " (Critical)" elif . >= 7 then " (High)" elif . >= 4 then " (Medium)" else " (Low)" end
               end;
             def score: if . == "" then -1 else tonumber end;
-            # The best-known name of a vulnerability: its CVE (OSV ids of
-            # Alpine vulnerabilities are the CVE prefixed with ALPINE-), else
-            # its GitHub advisory, else its OSV id.
+            # The best-known name of a vulnerability: its CVE (OSV ids of Linux
+            # distribution vulnerabilities are the CVE prefixed with the
+            # distribution, like ALPINE-, DEBIAN- or UBUNTU-), else its GitHub
+            # advisory, else its OSV id.
             def best_id:
               ((.aliases // []) + .ids) as $ids
-              | [$ids[] | sub("^ALPINE-"; "") | select(test("^CVE-"))][0]
+              | [$ids[] | sub("^[A-Z]+-(?=CVE-)"; "") | select(test("^CVE-"))][0]
                 // [$ids[] | select(test("^GHSA-"))][0]
                 // .ids[0];
             [ .results[]
